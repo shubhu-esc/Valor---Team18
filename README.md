@@ -1,6 +1,6 @@
 # Watchout
 
-**Live website: https://shubhu-esc.github.io/Valor---Team18/**
+**Live website: [shubhu-esc.github.io/Valor---Team18](https://shubhu-esc.github.io/Valor---Team18/)**
 
 Watchout is a data-driven planning prototype for urban heat and cooling in 12 Nepalese cities. It shows where to look first for shade and greening, and gives preliminary, rule-based guidance for a single site. It has not been validated against field measurements and is not an engineering tool.
 
@@ -30,7 +30,7 @@ Every dataset is bundled. Weather then comes only from the SQLite cache (`var/ca
 - `?wx=off`: simulates a weather failure.
 
 ## GitHub Pages (static website)
-Live site: https://shubhu-esc.github.io/Valor---Team18/
+Live site: [shubhu-esc.github.io/Valor---Team18](https://shubhu-esc.github.io/Valor---Team18/)
 
 GitHub Pages cannot run Python, so `.github/workflows/pages.yml` runs the tests and then `scripts/build_static.py` on every push to `main`, and deploys the result.
 - The build copies `web/` and pre-renders every read-only API response as JSON (`api/v1/...json`). Only validated grids are published.
