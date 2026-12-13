@@ -72,3 +72,16 @@ def test_cors_only_allowlisted():
 def test_unknown_api_is_json_404():
     r = c.get("/api/v1/nope")
     assert r.status_code == 404 and r.json()["error"]["code"] == "not_found"
+
+
+def test_static_build(tmp_path):
+    import json, subprocess, sys
+    out = tmp_path / "site"
+    subprocess.run([sys.executable, "scripts/build_static.py", str(out)], check=True, cwd=os.path.dirname(os.path.dirname(__file__)) or ".")
+    html = (out / "index.html").read_text(encoding="utf-8")
+    assert 'data-mode="static"' in html and "Content-Security-Policy" in html
+    cities = json.loads((out / "api/v1/cities.json").read_text(encoding="utf-8"))["cities"]
+    for c in cities:
+        g = json.loads((out / f"api/v1/cities/{c['id']}/grid.json").read_text(encoding="utf-8"))
+        assert g["area"] == c["grid"]
+    assert not (out / "data").exists() and not (out / "backend").exists()

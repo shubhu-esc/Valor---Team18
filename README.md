@@ -27,6 +27,19 @@ Every dataset is bundled. Weather then comes only from the SQLite cache (`var/ca
 - `?osm=off`: simulates missing OpenStreetMap data;
 - `?wx=off`: simulates a weather failure.
 
+## GitHub Pages (static website)
+Live site: https://shubhu-esc.github.io/Valor---Team18/
+
+GitHub Pages cannot run Python, so `.github/workflows/pages.yml` runs the tests and then `scripts/build_static.py` on every push to `main`, and deploys the result.
+- The build copies `web/` and pre-renders every read-only API response as JSON (`api/v1/...json`). Only validated grids are published.
+- The page is marked `data-mode="static"` and carries a Content-Security-Policy meta tag.
+- On Pages, weather is fetched **by the visitor's browser** from the same fixed Open-Meteo request and cached in `localStorage` (15 min; 30 min for the comparison). If Open-Meteo fails, a stale copy is shown with its age, or "unavailable".
+- There is no server-side rate limit or cache, and GitHub controls the HTTP headers.
+
+One-time setup: repository **Settings → Pages → Source: GitHub Actions**.
+
+Local preview of the static build: `python scripts/build_static.py`, then `python -m http.server 8001 --directory site`.
+
 ## API (`/api/v1`, GET only)
 | Endpoint | Returns |
 |---|---|

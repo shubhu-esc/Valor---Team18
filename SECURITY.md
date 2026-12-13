@@ -36,6 +36,11 @@ This records what was reviewed, what was changed and what is still unverified. *
 3. Make `data/` read-only for the service user; `var/` is the only writable directory.
 4. Respect provider terms. The Open-Meteo free API is for non-commercial use (under 10,000 calls a day); commercial use needs their paid plan. OSM tile usage policy: heavy production traffic needs your own tile server or a provider.
 
+## GitHub Pages deployment (static)
+- No backend runs. Pre-built JSON is served by GitHub, and weather requests go from the visitor's browser straight to `api.open-meteo.com`, so Open-Meteo sees visitors' IP addresses (as with any third-party API).
+- A `<meta>` Content-Security-Policy restricts scripts to the site itself and network calls to the site plus `api.open-meteo.com`. `frame-ancestors` and HSTS cannot be set from a meta tag; GitHub Pages serves HTTPS.
+- Rate limiting, JSON error handling and server headers from `backend/main.py` do not apply there.
+
 ## Known risks / not verified
 - Rate limiting is in-memory and per process. It does not protect a multi-worker deployment and is not a DDoS defence.
 - `style-src 'unsafe-inline'` is allowed because Leaflet and the app set inline style attributes.

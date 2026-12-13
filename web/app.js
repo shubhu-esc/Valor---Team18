@@ -12,7 +12,10 @@ const W_INST = { risk: 0.6, veg: 0.4 };
 const W_PROXY = { built: 0.6, veg: 0.4 };
 const params = new URLSearchParams(location.search);
 const LS = { city: 'watchout.city', panel: 'watchout.panelWidth' };
-const API = '/api/v1'; // same-origin backend (backend/main.py); the browser contacts no other data host
+// Two deployments, same data: the FastAPI backend (default), or a static site (GitHub Pages) built by
+// scripts/build_static.py, which marks <html data-mode="static"> and pre-renders every API response as JSON.
+const STATIC = document.documentElement.dataset.mode === 'static';
+const API = STATIC ? 'api/v1' : '/api/v1';
 const TYPE_TAG = {
   sample: '<span class="tag sample">SAMPLE</span>',
   satellite: '<span class="tag sat">SATELLITE</span>',
@@ -52,6 +55,44 @@ async function getJSON(url, { timeout = 15000, retries = 0, ...opt } = {}) {
 const lsGet = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* quota/private mode: skip cache */ } };
 
+// ---------- Data access (backend API, or static files + browser weather on GitHub Pages) ----------
+const OM = 'https://api.open-meteo.com/v1/forecast'; // fixed host; same request as backend/weather.py
+const WX_VARS = 'temperature_2m,relative_humidity_2m,apparent_temperature,wind_speed_10m,wind_direction_10m,cloud_cover,precipitation,rain,weather_code';
+async function cachedWeather(key, params, ttl, check, opt) {
+  const ck = `watchout.wxcache.${key}`, c = lsGet(ck), age = c ? Math.round((Date.now() - c.t) / 1000) : null;
+  const src = { source: 'Open-Meteo forecast API (best-match model), fetched by your browser', license: 'CC BY 4.0', type: 'forecast model' };
+  const wrap = (status, reason) => ({ status, fetched_at: new Date(c.t).toISOString(), age_s: Math.round((Date.now() - c.t) / 1000), data: c.data, ...src, ...(reason ? { reason } : {}) });
+  if (c && age < ttl) return wrap('fresh');
+  try {
+    const j = await getJSON(`${OM}?${new URLSearchParams(params)}`, opt);
+    if (!check(j)) throw new Error('unexpected forecast shape');
+    lsSet(ck, { t: Date.now(), data: j });
+    return { status: 'fresh', fetched_at: new Date().toISOString(), age_s: 0, data: j, ...src };
+  } catch (e) {
+    return c ? wrap('stale', `provider unreachable (${e.message})`) : { status: 'unavailable', reason: `provider unreachable (${e.message})`, data: null, fetched_at: null, age_s: null, ...src };
+  }
+}
+async function api(path, opt) {
+  if (!STATIC) return getJSON(API + path, opt);
+  const m = path.match(/^\/cities\/([a-z0-9-]+)\/weather$/);
+  if (m) {
+    const c = S.cfg.cities.find(x => x.id === m[1]);
+    const r = await cachedWeather(`city.${c.id}`, { latitude: c.lat, longitude: c.lon, current: WX_VARS, hourly: WX_VARS + ',precipitation_probability,cape', timezone: 'Asia/Kathmandu', past_days: 7, forecast_days: 3 },
+      900, j => j && j.current && j.hourly && Array.isArray(j.hourly.time), opt);
+    return { city: c.id, lat: c.lat, lon: c.lon, ...r };
+  }
+  if (path === '/weather/compare') {
+    const cs = S.cfg.cities;
+    const r = await cachedWeather('compare', { latitude: cs.map(c => c.lat).join(','), longitude: cs.map(c => c.lon).join(','),
+      current: 'temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,precipitation',
+      daily: 'temperature_2m_max,temperature_2m_min,precipitation_probability_max', forecast_days: 1, timezone: 'Asia/Kathmandu' },
+      1800, j => Array.isArray(j) && j.length === cs.length && j.every(x => x.current), opt);
+    if (r.data) r.data = r.data.map((x, i) => ({ city: cs[i].id, ...x }));
+    return r;
+  }
+  return getJSON(`${API}${path}.json`, opt);
+}
+
 function geoBBox(g) {
   let s = 90, w = 180, n = -90, e = -180;
   const walk = a => { if (typeof a[0] === 'number') { w = Math.min(w, a[0]); e = Math.max(e, a[0]); s = Math.min(s, a[1]); n = Math.max(n, a[1]); } else a.forEach(walk); };
@@ -81,8 +122,8 @@ const featArea = g => g.type === 'Polygon' ? ringArea(g.coordinates[0]) : g.type
 
 // ---------- City config ----------
 async function loadConfig() {
-  S.cfg = await getJSON(`${API}/cities`, { timeout: 8000, retries: 1 });
-  try { S.manifest = await getJSON(`${API}/manifest`, { timeout: 8000 }); } catch { S.manifest = { files: {}, datasets: {} }; }
+  S.cfg = await api('/cities', { timeout: 8000, retries: 1 });
+  try { S.manifest = await api('/manifest', { timeout: 8000 }); } catch { S.manifest = { files: {}, datasets: {} }; }
   const want = params.get('city') || lsGet(LS.city) || 'kathmandu';
   S.city = S.cfg.cities.find(c => c.id === want) || S.cfg.cities[0];
   lsSet(LS.city, S.city.id);
@@ -130,7 +171,7 @@ async function loadGrid(cells) {
   S.meta = {};
   if (!GRID) return;
   try {
-    const g = await getJSON(`${API}/cities/${S.city.id}/grid`, { timeout: 10000, retries: 1 });
+    const g = await api(`/cities/${S.city.id}/grid`, { timeout: 10000, retries: 1 });
     const byId = new Map(g.cells.map(x => [x.id, x]));
     for (const c of cells) {
       const v = byId.get(c.id) || {};
@@ -215,7 +256,7 @@ function selfcheck() {
 async function loadOsm() {
   if (params.get('osm') === 'off') return { status: 'unavailable', why: 'disabled for testing (?osm=off)' };
   try {
-    const j = await getJSON(`${API}/cities/${S.city.id}/osm`, { timeout: 30000, retries: 1 });
+    const j = await api(`/cities/${S.city.id}/osm`, { timeout: 30000, retries: 1 });
     return { status: 'snapshot', date: j.fetched || 'date unknown', data: j };
   } catch (e) { return { status: 'unavailable', why: /404/.test(e.message) ? `no bundled OSM snapshot for ${S.city.name}` : `snapshot could not be loaded (${e.message})` }; }
 }
@@ -665,7 +706,7 @@ async function loadWeather() {
   let r;
   try {
     if (params.get('wx') === 'off') throw new Error('disabled for testing (?wx=off)');
-    r = await getJSON(`${API}/cities/${S.city.id}/weather`, { timeout: 25000 });
+    r = await api(`/cities/${S.city.id}/weather`, { timeout: 25000 });
   } catch (e) { r = { status: 'unavailable', reason: e.message, data: null }; }
   if (!r.data) {
     S.wx = { status: 'unavailable', reason: r.reason }; renderStatus();
@@ -708,7 +749,7 @@ async function loadWeather() {
     <p class="small"><b>Past 7 days</b> ${TYPE_TAG.model} (model, not station data): max ${fin(pastMax) ? pastMax.toFixed(1) : 'n/a'} °C, total precipitation ${pastRain.toFixed(1)} mm.</p>
     <div class="tbl-wrap"><table class="wx" aria-label="48 hour forecast, every 3 hours"><thead><tr><th>Time (NPT)</th><th>°C</th><th>RH %</th><th>Wind km/h</th><th>Rain %</th><th>Rain mm</th></tr></thead><tbody>${rows}</tbody></table></div>
     ${stationsHtml()}
-    <p class="small">Source: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a> (CC BY 4.0), fetched and cached by the Watchout backend.</p>`;
+    <p class="small">Source: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a> (CC BY 4.0), ${STATIC ? 'fetched by your browser and cached locally' : 'fetched and cached by the Watchout backend'}.</p>`;
   if (S.audience === 'home') renderList();
   if (S.selected) renderSelected();
 }
@@ -735,7 +776,7 @@ async function renderCities() {
     <p class="small muted">Text, not colour, carries the status: a date or scene count (sc.) means available; “none” means not connected. Records: Data &amp; method tab, DATA.md.</p>`;
   const cmpEl = el.querySelector('#cmp-wx');
   try {
-    const r = await getJSON(`${API}/weather/compare`, { timeout: 25000 });
+    const r = await api('/weather/compare', { timeout: 25000 });
     if (!r.data) throw new Error(r.reason || 'unavailable');
     const byId = Object.fromEntries(r.data.map(d => [d.city, d]));
     cmpEl.className = '';
@@ -749,7 +790,7 @@ async function renderCities() {
   const st = Object.fromEntries(await Promise.all(areas.map(async a => {
     const cid = cities.find(c => c.grid === a).id;
     try {
-      const g = await getJSON(`${API}/cities/${cid}/grid`, { timeout: 15000 });
+      const g = await api(`/cities/${cid}/grid`, { timeout: 15000 });
       const col = k => g.cells.map(x => x[k]);
       return [a, { built: med(col('built_frac')), veg: med(col('veg_frac')), ndvi: med(col('ndvi')), lst: med(col('lst')), lstMeta: g.layers.lst, label: g.grid.label }];
     } catch { return [a, null]; }
@@ -799,7 +840,7 @@ function renderAbout() {
     <h3>Attribution</h3>
     <p class="small">Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> (ODbL 1.0). Landsat-8/9 images courtesy of the U.S. Geological Survey. Contains modified Copernicus Sentinel data 2024. Land cover: © ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>). Satellite data accessed via Microsoft Planetary Computer. Weather: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a> (CC BY 4.0). Map library: Leaflet; OSM conversion: osmtogeojson.</p>
     <p class="btn-row"><a class="btn" href="?city=${S.city.id}">Real data (default)</a> <a class="btn" href="?city=${S.city.id}&demo=sample">Demo: sample heat</a> <a class="btn" href="?city=${S.city.id}&osm=off">Test: OSM unavailable</a> <a class="btn" href="?city=${S.city.id}&wx=off">Test: weather unavailable</a></p>
-    <p class="small muted">Backend status: <a href="${API}/health" target="_blank" rel="noopener">${API}/health</a> · Full notes: METHODOLOGY.md, DATA.md, SECURITY.md</p>`;
+    <p class="small muted">${STATIC ? `Static build (GitHub Pages) — data status: <a href="${API}/health.json" target="_blank" rel="noopener">health.json</a>` : `Backend status: <a href="${API}/health" target="_blank" rel="noopener">${API}/health</a>`} · Full notes: METHODOLOGY.md, DATA.md, SECURITY.md</p>`;
 }
 
 // ---------- Tabs, audience, side panel ----------
@@ -868,7 +909,7 @@ document.getElementById('audience').addEventListener('click', e => {
   catch (e) {
     const b = document.getElementById('banner');
     b.className = 'banner sample';
-    b.innerHTML = `<b>Could not start</b><span>the Watchout backend API did not respond (${esc(e.message)}). Start it with <code>python -m uvicorn backend.main:app --port 8000</code> — see README.md.</span>`;
+    b.innerHTML = STATIC ? `<b>Could not start</b><span>city data failed to load (${esc(e.message)}). Reload the page.</span>` : `<b>Could not start</b><span>the Watchout backend API did not respond (${esc(e.message)}). Start it with <code>python -m uvicorn backend.main:app --port 8000</code> — see README.md.</span>`;
     return;
   }
   document.title = `Watchout — ${S.city.name}`;
