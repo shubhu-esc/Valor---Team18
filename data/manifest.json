@@ -1,0 +1,791 @@
+{
+ "_note": "Watchout data manifest. 'datasets' describes each source; 'files' records every bundled file (written by scripts/fetch_osm.py and scripts/build_landcover.py). Human-readable version: DATA.md.",
+ "datasets": {
+  "esa-worldcover-2021": {
+   "provider": "ESA WorldCover consortium (Copernicus / ESA)",
+   "name": "ESA WorldCover 10 m 2021 v200",
+   "type": "satellite-derived",
+   "status": "connected — all 11 grid areas",
+   "coverage": "Central ~7–8 km grid area of each city (see data/cities.json grids)",
+   "observation_date": "2021 product year (Sentinel-1/2 imagery from 2021)",
+   "retrieved": "2026-12-13",
+   "spatial_resolution": "10 m source; reported as class fractions per 300 m display cell (~900 pixels per cell)",
+   "temporal_resolution": "single annual map (2021)",
+   "units": "fraction 0–1 of valid pixels",
+   "crs": "EPSG:4326 (source and grid)",
+   "processing": "Window read of public COG tiles; each pixel assigned to the 300 m cell containing its centre; fractions of class 50 (built_frac), classes 10/20/30/40/90/95/100 (veg_frac), class 10 (tree_frac), class 80 (water_frac) over valid non-zero pixels. No resampling finer than source.",
+   "quality": "Product accuracy ~76.7% overall (ESA validation report); cells with no valid pixels left null. Vegetation includes cropland and grass, not only trees.",
+   "license": "CC BY 4.0",
+   "attribution": "© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium",
+   "url": "https://esa-worldcover.org/en/data-access",
+   "script": "scripts/build_landcover.py"
+  },
+  "osm-overpass": {
+   "provider": "OpenStreetMap contributors via Overpass API (maps.mail.ru mirror)",
+   "name": "OSM places, admin boundaries (levels 7, 9), parks/green spaces, schools/colleges/universities/hospitals/kindergartens",
+   "type": "community-mapped",
+   "status": "connected — dated snapshots for all 11 grid areas",
+   "coverage": "Each grid area + ~1 km margin",
+   "observation_date": "OSM database state at retrieval (osm_base timestamp per file)",
+   "retrieved": "2026-12-13",
+   "spatial_resolution": "vector",
+   "temporal_resolution": "snapshot",
+   "units": "n/a",
+   "crs": "EPSG:4326",
+   "processing": "Raw Overpass JSON → osmtogeojson in the browser; locality naming and point-in-polygon in app.js",
+   "quality": "Completeness varies strongly by city; unmapped ≠ absent. Some cities have few named places or no ward boundaries.",
+   "license": "ODbL 1.0",
+   "attribution": "© OpenStreetMap contributors",
+   "url": "https://www.openstreetmap.org/copyright",
+   "script": "scripts/fetch_osm.py"
+  },
+  "open-meteo-forecast": {
+   "provider": "Open-Meteo (api.open-meteo.com, fixed URL, no key)",
+   "name": "Forecast API (best-match models)",
+   "type": "forecast model",
+   "status": "connected live through the Watchout backend (GET /api/v1/cities/{id}/weather); SQLite cache, 15 min TTL, stale copy served with its age if the provider fails",
+   "coverage": "One point per city (data/cities.json lat/lon)",
+   "observation_date": "live; valid time shown in app",
+   "retrieved": "at page load",
+   "spatial_resolution": "model grid (varies by model, ~2–11 km)",
+   "temporal_resolution": "hourly; past 7 days + 3 forecast days",
+   "units": "°C, %, km/h, mm, J/kg (CAPE)",
+   "crs": "EPSG:4326",
+   "processing": "none; thunderstorm signal = weather_code 95–99 or CAPE > 1000 J/kg",
+   "quality": "Model values, not observations; not street-level",
+   "license": "CC BY 4.0 (free non-commercial use without key, <10,000 calls/day)",
+   "attribution": "Weather data by Open-Meteo.com",
+   "url": "https://open-meteo.com/en/docs"
+  },
+  "landsat-c2-l2-lst": {
+   "provider": "USGS (Landsat 8/9), accessed via Microsoft Planetary Computer STAC (anonymous, no key)",
+   "name": "Landsat Collection 2 Level 2 surface temperature (ST_B10)",
+   "type": "satellite-derived",
+   "status": "connected — processed offline into bundled grids (see cities)",
+   "observation_date": "2024-03-01 to 2024-05-31 (pre-monsoon); scene list per grid in data/grid/<area>.json",
+   "acquisition_time": "~10:30 Nepal time (04:45 UTC overpass)",
+   "resolution": "100 m native thermal (delivered resampled to 30 m); aggregated to 300 m cell mean",
+   "processing": "QA_PIXEL bits 0–4 masked (fill, dilated cloud, cirrus, cloud, cloud shadow); DN·0.00341802 + 149.0 K − 273.15; cell value per scene only where ≥50% of pixels are clear; composite = per-cell median across scenes",
+   "units": "°C (land surface, not air)",
+   "crs": "source UTM (EPSG:326xx); output cells in EPSG:4326",
+   "license": "Public domain (USGS); courtesy of the U.S. Geological Survey",
+   "url": "https://planetarycomputer.microsoft.com/dataset/landsat-c2-l2",
+   "caveats": "Surface ≠ air temperature; morning overpass, not afternoon peak; one season; elevation differs between cities",
+   "script": "scripts/build_satellite.py"
+  },
+  "sentinel-2-ndvi": {
+   "provider": "Copernicus Sentinel-2 L2A, accessed via Microsoft Planetary Computer STAC (anonymous, no key)",
+   "name": "Sentinel-2 L2A NDVI from B04/B08 with SCL mask",
+   "type": "satellite-derived",
+   "status": "connected — processed offline into bundled grids (see cities)",
+   "observation_date": "2024-03-01 to 2024-05-31 (pre-monsoon), ≤8 least-cloudy scenes",
+   "resolution": "10 m; aggregated to 300 m cell mean",
+   "processing": "SCL classes 4/5/6 kept (vegetation, bare, water); BOA offset −1000 for baseline ≥04.00; NDVI=(B08−B04)/(B08+B04); per-scene cell mean where ≥50% clear; per-cell median across scenes",
+   "units": "unitless (−1..1)",
+   "license": "Copernicus Sentinel data terms (free and open); contains modified Copernicus Sentinel data 2024",
+   "url": "https://planetarycomputer.microsoft.com/dataset/sentinel-2-l2a",
+   "script": "scripts/build_satellite.py"
+  },
+  "dhm-stations": {
+   "provider": "Department of Hydrology and Meteorology, Nepal",
+   "name": "Station observations (temperature, rainfall)",
+   "type": "observed",
+   "status": "NOT connected — released on formal request (dhm.gov.np/request-data); no public API verified",
+   "coverage": "none",
+   "url": "https://dhm.gov.np/request-data"
+  },
+  "kmc-weather": {
+   "provider": "Kathmandu Metropolitan City",
+   "name": "Weather & Rainfall Watch page",
+   "type": "unknown",
+   "status": "NOT connected — page is a client-rendered web app; no documented data feed or licence for reuse found (checked 2026-12-13)",
+   "coverage": "none",
+   "url": "https://kathmandu.gov.np/en/weather"
+  },
+  "icimod-land-cover": {
+   "provider": "ICIMOD / FRTC (RDS)",
+   "name": "National Land Cover Monitoring System — annual land cover of Nepal 2000–2022 (30 m)",
+   "type": "satellite-derived",
+   "status": "NOT connected — identified as a candidate (CC BY 4.0, DOI 10.26066/RDS.1972729); download may require RDS registration; not verified or processed",
+   "coverage": "none",
+   "url": "https://rds.icimod.org/"
+  }
+ },
+ "files": {
+  "data/osm/kathmandu-core.json": {
+   "dataset": "osm-overpass",
+   "area": "kathmandu-core",
+   "retrieved": "2026-12-13",
+   "bbox_s_w_n_e": "27.655,85.275,27.756,85.374",
+   "elements": 3652,
+   "osm_base": "2026-12-13T07:47:06Z",
+   "source_url": "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+   "kib": 3546
+  },
+  "data/grid/kathmandu-core.json": {
+   "dataset": "esa-worldcover-2021",
+   "area": "kathmandu-core",
+   "processed": "2026-12-13",
+   "tiles": [
+    "N27E084"
+   ],
+   "cells": 780,
+   "coverage": "100% of cells have valid pixels",
+   "kib": 118,
+   "lst_scenes": 10,
+   "lst_coverage": "100% of cells",
+   "ndvi_scenes": 8,
+   "ndvi_coverage": "100% of cells",
+   "satellite_processed": "2026-12-13"
+  },
+  "data/osm/bhaktapur.json": {
+   "dataset": "osm-overpass",
+   "area": "bhaktapur",
+   "retrieved": "2026-12-13",
+   "bbox_s_w_n_e": "27.6287,85.3796,27.7135,85.4728",
+   "elements": 537,
+   "osm_base": "2026-12-13T08:47:35Z",
+   "source_url": "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+   "kib": 1044
+  },
+  "data/grid/bhaktapur.json": {
+   "dataset": "esa-worldcover-2021",
+   "area": "bhaktapur",
+   "processed": "2026-12-13",
+   "tiles": [
+    "N27E084"
+   ],
+   "cells": 576,
+   "coverage": "100% of cells have valid pixels",
+   "kib": 88,
+   "lst_scenes": 10,
+   "lst_coverage": "100% of cells",
+   "ndvi_scenes": 8,
+   "ndvi_coverage": "100% of cells",
+   "satellite_processed": "2026-12-13"
+  },
+  "data/grid/pokhara.json": {
+   "dataset": "esa-worldcover-2021",
+   "area": "pokhara",
+   "processed": "2026-12-13",
+   "tiles": [
+    "N27E081",
+    "N27E084"
+   ],
+   "cells": 576,
+   "coverage": "100% of cells have valid pixels",
+   "kib": 89,
+   "lst_scenes": 11,
+   "lst_coverage": "100% of cells",
+   "ndvi_scenes": 8,
+   "ndvi_coverage": "100% of cells",
+   "satellite_processed": "2026-12-13"
+  },
+  "data/grid/bharatpur.json": {
+   "dataset": "esa-worldcover-2021",
+   "area": "bharatpur",
+   "processed": "2026-12-13",
+   "tiles": [
+    "N27E084"
+   ],
+   "cells": 576,
+   "coverage": "100% of cells have valid pixels",
+   "kib": 90,
+   "lst_scenes": 14,
+   "lst_coverage": "100% of cells",
+   "ndvi_scenes": 8,
+   "ndvi_coverage": "100% of cells",
+   "satellite_processed": "2026-12-13"
+  },
+  "data/grid/biratnagar.json": {
+   "dataset": "esa-worldcover-2021",
+   "area": "biratnagar",
+   "processed": "2026-12-13",
+   "tiles": [
+    "N24E087"
+   ],
+   "cells": 576,
+   "coverage": "100% of cells have valid pixels",
+   "kib": 91,
+   "lst_scenes": 25,
+   "lst_coverage": "100% of cells",
+   "ndvi_scenes": 8,
+   "ndvi_coverage": "100% of cells",
+   "satellite_processed": "2026-12-13"
+  },
+  "data/grid/birgunj.json": {
+   "dataset": "esa-worldcover-2021",
+   "area": "birgunj",
+   "processed": "2026-12-13",
+   "tiles": [
+    "N24E084",
+    "N27E084"
+   ],
+   "cells": 576,
+   "coverage": "100% of cells have valid pixels",
+   "kib": 88,
+   "lst_scenes": 10,
+   "lst_coverage": "100% of cells",
+   "ndvi_scenes": 8,
+   "ndvi_coverage": "100% of cells",
+   "satellite_processed": "2026-12-13"
+  },
+  "data/grid/janakpur.json": {
+   "dataset": "esa-worldcover-2021",
+   "area": "janakpur",
+   "processed": "2026-12-13",
+   "tiles": [
+    "N24E084"
+   ],
+   "cells": 576,
+   "coverage": "100% of cells have valid pixels",
+   "kib": 90,
+   "lst_scenes": 27,
+   "lst_coverage": "100% of cells",
+   "ndvi_scenes": 8,
+   "ndvi_coverage": "100% of cells",
+   "satellite_processed": "2026-12-13"
+  },
+  "data/grid/butwal.json": {
+   "dataset": "esa-worldcover-2021",
+   "area": "butwal",
+   "processed": "2026-12-13",
+   "tiles": [
+    "N27E081"
+   ],
+   "cells": 576,
+   "coverage": "100% of cells have valid pixels",
+   "kib": 87,
+   "lst_scenes": 5,
+   "lst_coverage": "100% of cells",
+   "ndvi_scenes": 8,
+   "ndvi_coverage": "100% of cells",
+   "satellite_processed": "2026-12-13"
+  },
+  "data/grid/nepalgunj.json": {
+   "dataset": "esa-worldcover-2021",
+   "area": "nepalgunj",
+   "processed": "2026-12-13",
+   "tiles": [
+    "N27E081"
+   ],
+   "cells": 576,
+   "coverage": "100% of cells have valid pixels",
+   "kib": 91,
+   "lst_scenes": 29,
+   "lst_coverage": "100% of cells",
+   "ndvi_scenes": 8,
+   "ndvi_coverage": "100% of cells",
+   "satellite_processed": "2026-12-13"
+  },
+  "data/grid/dhangadhi.json": {
+   "dataset": "esa-worldcover-2021",
+   "area": "dhangadhi",
+   "processed": "2026-12-13",
+   "tiles": [
+    "N27E078"
+   ],
+   "cells": 576,
+   "coverage": "100% of cells have valid pixels",
+   "kib": 89,
+   "lst_scenes": 10,
+   "lst_coverage": "100% of cells",
+   "ndvi_scenes": 8,
+   "ndvi_coverage": "100% of cells",
+   "satellite_processed": "2026-12-13"
+  },
+  "data/grid/dharan.json": {
+   "dataset": "esa-worldcover-2021",
+   "area": "dharan",
+   "processed": "2026-12-13",
+   "tiles": [
+    "N24E087"
+   ],
+   "cells": 576,
+   "coverage": "100% of cells have valid pixels",
+   "kib": 90,
+   "lst_scenes": 26,
+   "lst_coverage": "100% of cells",
+   "ndvi_scenes": 8,
+   "ndvi_coverage": "100% of cells",
+   "satellite_processed": "2026-12-13"
+  },
+  "data/osm/pokhara.json": {
+   "dataset": "osm-overpass",
+   "area": "pokhara",
+   "retrieved": "2026-12-13",
+   "bbox_s_w_n_e": "28.1671,83.9446,28.2519,84.0382",
+   "elements": 794,
+   "osm_base": "2026-12-13T08:48:36Z",
+   "source_url": "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+   "kib": 1738
+  },
+  "data/osm/bharatpur.json": {
+   "dataset": "osm-overpass",
+   "area": "bharatpur",
+   "retrieved": "2026-12-13",
+   "bbox_s_w_n_e": "27.6388,84.3836,27.7236,84.4768",
+   "elements": 811,
+   "osm_base": "2026-12-13T08:49:43Z",
+   "source_url": "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+   "kib": 863
+  },
+  "data/osm/biratnagar.json": {
+   "dataset": "osm-overpass",
+   "area": "biratnagar",
+   "retrieved": "2026-12-13",
+   "bbox_s_w_n_e": "26.4199,87.2354,26.5047,87.3278",
+   "elements": 344,
+   "osm_base": "2026-12-13T08:49:43Z",
+   "source_url": "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+   "kib": 688
+  },
+  "data/osm/birgunj.json": {
+   "dataset": "osm-overpass",
+   "area": "birgunj",
+   "retrieved": "2026-12-13",
+   "bbox_s_w_n_e": "26.9711,84.8300,27.0559,84.9228",
+   "elements": 307,
+   "osm_base": "2026-12-13T08:50:47Z",
+   "source_url": "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+   "kib": 454
+  },
+  "data/osm/janakpur.json": {
+   "dataset": "osm-overpass",
+   "area": "janakpur",
+   "retrieved": "2026-12-13",
+   "bbox_s_w_n_e": "26.6861,85.8786,26.7709,85.9712",
+   "elements": 323,
+   "osm_base": "2026-12-13T08:51:48Z",
+   "source_url": "https://overpass-api.de/api/interpreter",
+   "kib": 580
+  },
+  "data/osm/butwal.json": {
+   "dataset": "osm-overpass",
+   "area": "butwal",
+   "retrieved": "2026-12-13",
+   "bbox_s_w_n_e": "27.6580,83.4192,27.7428,83.5124",
+   "elements": 209,
+   "osm_base": "2026-12-13T08:51:48Z",
+   "source_url": "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+   "kib": 434
+  },
+  "data/osm/nepalgunj.json": {
+   "dataset": "osm-overpass",
+   "area": "nepalgunj",
+   "retrieved": "2026-12-13",
+   "bbox_s_w_n_e": "28.0165,81.5791,28.1013,81.6725",
+   "elements": 494,
+   "osm_base": "2026-12-13T08:53:51Z",
+   "source_url": "https://overpass-api.de/api/interpreter",
+   "kib": 499
+  },
+  "data/osm/dhangadhi.json": {
+   "dataset": "osm-overpass",
+   "area": "dhangadhi",
+   "retrieved": "2026-12-13",
+   "bbox_s_w_n_e": "28.6609,80.5201,28.7457,80.6139",
+   "elements": 182,
+   "osm_base": "2026-12-13T08:54:50Z",
+   "source_url": "https://overpass-api.de/api/interpreter",
+   "kib": 425
+  },
+  "data/osm/dharan.json": {
+   "dataset": "osm-overpass",
+   "area": "dharan",
+   "retrieved": "2026-12-13",
+   "bbox_s_w_n_e": "26.7705,87.2377,26.8553,87.3303",
+   "elements": 87,
+   "osm_base": "2026-12-13T08:54:50Z",
+   "source_url": "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+   "kib": 370
+  }
+ },
+ "cities": {
+  "kathmandu": {
+   "grid_area": "kathmandu-core",
+   "osm_area": "kathmandu-core",
+   "land_cover": {
+    "status": "available",
+    "date": "2021 (product year)",
+    "type": "satellite"
+   },
+   "surface_temperature": {
+    "status": "available",
+    "date": "2024-03-05 to 2024-05-24 (pre-monsoon median, 10 scenes)",
+    "type": "satellite"
+   },
+   "ndvi": {
+    "status": "available",
+    "date": "2024-03-05 to 2024-04-29 (pre-monsoon median, 8 scenes)",
+    "type": "satellite"
+   },
+   "heat_layer": "relative heat-risk index (uses Landsat LST)",
+   "osm": {
+    "status": "available",
+    "date": "2026-12-13"
+   },
+   "weather": {
+    "status": "live via backend",
+    "type": "forecast model"
+   },
+   "stations": {
+    "status": "unavailable",
+    "reason": "DHM data by formal request only; no KMC feed found"
+   }
+  },
+  "lalitpur": {
+   "grid_area": "kathmandu-core",
+   "osm_area": "kathmandu-core",
+   "land_cover": {
+    "status": "available",
+    "date": "2021 (product year)",
+    "type": "satellite"
+   },
+   "surface_temperature": {
+    "status": "available",
+    "date": "2024-03-05 to 2024-05-24 (pre-monsoon median, 10 scenes)",
+    "type": "satellite"
+   },
+   "ndvi": {
+    "status": "available",
+    "date": "2024-03-05 to 2024-04-29 (pre-monsoon median, 8 scenes)",
+    "type": "satellite"
+   },
+   "heat_layer": "relative heat-risk index (uses Landsat LST)",
+   "osm": {
+    "status": "available",
+    "date": "2026-12-13"
+   },
+   "weather": {
+    "status": "live via backend",
+    "type": "forecast model"
+   },
+   "stations": {
+    "status": "unavailable",
+    "reason": "DHM data by formal request only; no KMC feed found"
+   }
+  },
+  "bhaktapur": {
+   "grid_area": "bhaktapur",
+   "osm_area": "bhaktapur",
+   "land_cover": {
+    "status": "available",
+    "date": "2021 (product year)",
+    "type": "satellite"
+   },
+   "surface_temperature": {
+    "status": "available",
+    "date": "2024-03-05 to 2024-05-24 (pre-monsoon median, 10 scenes)",
+    "type": "satellite"
+   },
+   "ndvi": {
+    "status": "available",
+    "date": "2024-03-05 to 2024-04-29 (pre-monsoon median, 8 scenes)",
+    "type": "satellite"
+   },
+   "heat_layer": "relative heat-risk index (uses Landsat LST)",
+   "osm": {
+    "status": "available",
+    "date": "2026-12-13"
+   },
+   "weather": {
+    "status": "live via backend",
+    "type": "forecast model"
+   },
+   "stations": {
+    "status": "unavailable",
+    "reason": "DHM data by formal request only; no KMC feed found"
+   }
+  },
+  "pokhara": {
+   "grid_area": "pokhara",
+   "osm_area": "pokhara",
+   "land_cover": {
+    "status": "available",
+    "date": "2021 (product year)",
+    "type": "satellite"
+   },
+   "surface_temperature": {
+    "status": "available",
+    "date": "2024-03-04 to 2024-05-15 (pre-monsoon median, 11 scenes)",
+    "type": "satellite"
+   },
+   "ndvi": {
+    "status": "available",
+    "date": "2024-03-05 to 2024-04-29 (pre-monsoon median, 8 scenes)",
+    "type": "satellite"
+   },
+   "heat_layer": "relative heat-risk index (uses Landsat LST)",
+   "osm": {
+    "status": "available",
+    "date": "2026-12-13"
+   },
+   "weather": {
+    "status": "live via backend",
+    "type": "forecast model"
+   },
+   "stations": {
+    "status": "unavailable",
+    "reason": "DHM data by formal request only; no KMC feed found"
+   }
+  },
+  "bharatpur": {
+   "grid_area": "bharatpur",
+   "osm_area": "bharatpur",
+   "land_cover": {
+    "status": "available",
+    "date": "2021 (product year)",
+    "type": "satellite"
+   },
+   "surface_temperature": {
+    "status": "available",
+    "date": "2024-03-04 to 2024-05-24 (pre-monsoon median, 14 scenes)",
+    "type": "satellite"
+   },
+   "ndvi": {
+    "status": "available",
+    "date": "2024-03-05 to 2024-05-19 (pre-monsoon median, 8 scenes)",
+    "type": "satellite"
+   },
+   "heat_layer": "relative heat-risk index (uses Landsat LST)",
+   "osm": {
+    "status": "available",
+    "date": "2026-12-13"
+   },
+   "weather": {
+    "status": "live via backend",
+    "type": "forecast model"
+   },
+   "stations": {
+    "status": "unavailable",
+    "reason": "DHM data by formal request only; no KMC feed found"
+   }
+  },
+  "biratnagar": {
+   "grid_area": "biratnagar",
+   "osm_area": "biratnagar",
+   "land_cover": {
+    "status": "available",
+    "date": "2021 (product year)",
+    "type": "satellite"
+   },
+   "surface_temperature": {
+    "status": "available",
+    "date": "2024-03-06 to 2024-05-26 (pre-monsoon median, 25 scenes)",
+    "type": "satellite"
+   },
+   "ndvi": {
+    "status": "available",
+    "date": "2024-03-07 to 2024-05-01 (pre-monsoon median, 8 scenes)",
+    "type": "satellite"
+   },
+   "heat_layer": "relative heat-risk index (uses Landsat LST)",
+   "osm": {
+    "status": "available",
+    "date": "2026-12-13"
+   },
+   "weather": {
+    "status": "live via backend",
+    "type": "forecast model"
+   },
+   "stations": {
+    "status": "unavailable",
+    "reason": "DHM data by formal request only; no KMC feed found"
+   }
+  },
+  "birgunj": {
+   "grid_area": "birgunj",
+   "osm_area": "birgunj",
+   "land_cover": {
+    "status": "available",
+    "date": "2021 (product year)",
+    "type": "satellite"
+   },
+   "surface_temperature": {
+    "status": "available",
+    "date": "2024-03-05 to 2024-05-24 (pre-monsoon median, 10 scenes)",
+    "type": "satellite"
+   },
+   "ndvi": {
+    "status": "available",
+    "date": "2024-03-05 to 2024-04-24 (pre-monsoon median, 8 scenes)",
+    "type": "satellite"
+   },
+   "heat_layer": "relative heat-risk index (uses Landsat LST)",
+   "osm": {
+    "status": "available",
+    "date": "2026-12-13"
+   },
+   "weather": {
+    "status": "live via backend",
+    "type": "forecast model"
+   },
+   "stations": {
+    "status": "unavailable",
+    "reason": "DHM data by formal request only; no KMC feed found"
+   }
+  },
+  "janakpur": {
+   "grid_area": "janakpur",
+   "osm_area": "janakpur",
+   "land_cover": {
+    "status": "available",
+    "date": "2021 (product year)",
+    "type": "satellite"
+   },
+   "surface_temperature": {
+    "status": "available",
+    "date": "2024-03-05 to 2024-05-25 (pre-monsoon median, 27 scenes)",
+    "type": "satellite"
+   },
+   "ndvi": {
+    "status": "available",
+    "date": "2024-03-07 to 2024-05-26 (pre-monsoon median, 8 scenes)",
+    "type": "satellite"
+   },
+   "heat_layer": "relative heat-risk index (uses Landsat LST)",
+   "osm": {
+    "status": "available",
+    "date": "2026-12-13"
+   },
+   "weather": {
+    "status": "live via backend",
+    "type": "forecast model"
+   },
+   "stations": {
+    "status": "unavailable",
+    "reason": "DHM data by formal request only; no KMC feed found"
+   }
+  },
+  "butwal": {
+   "grid_area": "butwal",
+   "osm_area": "butwal",
+   "land_cover": {
+    "status": "available",
+    "date": "2021 (product year)",
+    "type": "satellite"
+   },
+   "surface_temperature": {
+    "status": "available",
+    "date": "2024-03-04 to 2024-05-15 (pre-monsoon median, 5 scenes)",
+    "type": "satellite"
+   },
+   "ndvi": {
+    "status": "available",
+    "date": "2024-03-05 to 2024-05-24 (pre-monsoon median, 8 scenes)",
+    "type": "satellite"
+   },
+   "heat_layer": "relative heat-risk index (uses Landsat LST)",
+   "osm": {
+    "status": "available",
+    "date": "2026-12-13"
+   },
+   "weather": {
+    "status": "live via backend",
+    "type": "forecast model"
+   },
+   "stations": {
+    "status": "unavailable",
+    "reason": "DHM data by formal request only; no KMC feed found"
+   }
+  },
+  "nepalgunj": {
+   "grid_area": "nepalgunj",
+   "osm_area": "nepalgunj",
+   "land_cover": {
+    "status": "available",
+    "date": "2021 (product year)",
+    "type": "satellite"
+   },
+   "surface_temperature": {
+    "status": "available",
+    "date": "2024-03-10 to 2024-05-30 (pre-monsoon median, 29 scenes)",
+    "type": "satellite"
+   },
+   "ndvi": {
+    "status": "available",
+    "date": "2024-03-08 to 2024-05-17 (pre-monsoon median, 8 scenes)",
+    "type": "satellite"
+   },
+   "heat_layer": "relative heat-risk index (uses Landsat LST)",
+   "osm": {
+    "status": "available",
+    "date": "2026-12-13"
+   },
+   "weather": {
+    "status": "live via backend",
+    "type": "forecast model"
+   },
+   "stations": {
+    "status": "unavailable",
+    "reason": "DHM data by formal request only; no KMC feed found"
+   }
+  },
+  "dhangadhi": {
+   "grid_area": "dhangadhi",
+   "osm_area": "dhangadhi",
+   "land_cover": {
+    "status": "available",
+    "date": "2021 (product year)",
+    "type": "satellite"
+   },
+   "surface_temperature": {
+    "status": "available",
+    "date": "2024-03-10 to 2024-05-29 (pre-monsoon median, 10 scenes)",
+    "type": "satellite"
+   },
+   "ndvi": {
+    "status": "available",
+    "date": "2024-03-08 to 2024-05-05 (pre-monsoon median, 8 scenes)",
+    "type": "satellite"
+   },
+   "heat_layer": "relative heat-risk index (uses Landsat LST)",
+   "osm": {
+    "status": "available",
+    "date": "2026-12-13"
+   },
+   "weather": {
+    "status": "live via backend",
+    "type": "forecast model"
+   },
+   "stations": {
+    "status": "unavailable",
+    "reason": "DHM data by formal request only; no KMC feed found"
+   }
+  },
+  "dharan": {
+   "grid_area": "dharan",
+   "osm_area": "dharan",
+   "land_cover": {
+    "status": "available",
+    "date": "2021 (product year)",
+    "type": "satellite"
+   },
+   "surface_temperature": {
+    "status": "available",
+    "date": "2024-03-06 to 2024-05-26 (pre-monsoon median, 26 scenes)",
+    "type": "satellite"
+   },
+   "ndvi": {
+    "status": "available",
+    "date": "2024-03-07 to 2024-05-01 (pre-monsoon median, 8 scenes)",
+    "type": "satellite"
+   },
+   "heat_layer": "relative heat-risk index (uses Landsat LST)",
+   "osm": {
+    "status": "available",
+    "date": "2026-12-13"
+   },
+   "weather": {
+    "status": "live via backend",
+    "type": "forecast model"
+   },
+   "stations": {
+    "status": "unavailable",
+    "reason": "DHM data by formal request only; no KMC feed found"
+   }
+  }
+ },
+ "generated": "2026-12-13"
+}

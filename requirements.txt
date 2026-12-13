@@ -1,0 +1,4 @@
+# Runtime (backend API + static frontend). Pinned; install into a virtualenv.
+fastapi==0.168.0
+uvicorn==0.56.0
+httpx==0.29.0
