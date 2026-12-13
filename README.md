@@ -17,8 +17,6 @@ Project Name: Watchout
 Watchout is a data-driven planning prototype for urban heat and cooling in 12 Nepalese cities. It shows where to look first for shade and greening, and gives preliminary, rule-based guidance for a single site. It has not been validated against field measurements and is not an engineering tool.
 
 
-Modu
-
 
 ![Watchout showing Kathmandu: a heat-risk grid over the city map, data-status chips in the header and a ranked list of localities in the side panel](docs/img/map.jpg)
 
