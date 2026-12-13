@@ -1,5 +1,7 @@
 # Watchout
 
+**Live website: https://shubhu-esc.github.io/Valor---Team18/**
+
 Watchout is a data-driven planning prototype for urban heat and cooling in 12 Nepalese cities. It shows where to look first for shade and greening, and gives preliminary, rule-based guidance for a single site. It has not been validated against field measurements and is not an engineering tool.
 
 - **Backend:** a small FastAPI app (`backend/`). It serves the versioned read-only API, the bundled datasets and a cached Open-Meteo proxy, plus the static frontend in `web/`.
